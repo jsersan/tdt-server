@@ -1,6 +1,7 @@
 // Backend mínimo: caché de los datos de iptv-org, validación de streams y proxy HLS.
 import express from 'express';
 import compression from 'compression';
+import rateLimit from 'express-rate-limit';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import fs from 'node:fs';
@@ -16,6 +17,17 @@ const DEFAULT_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
 
 const app = express();
 app.use(compression());
+app.set('trust proxy', 1); // detrás del proxy de Render/Arsys, para que el límite use la IP real
+
+// Orígenes del frontend autorizados, separados por comas: ALLOWED_ORIGINS=https://txemaserrano.com
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+app.use((req, res, next) => {
+  const o = req.headers.origin;
+  if (o && ORIGINS.length && !ORIGINS.includes(o)) return res.status(403).json({ error: 'Origen no permitido' });
+  if (o && ORIGINS.includes(o)) { res.set('Access-Control-Allow-Origin', o); res.vary('Origin'); }
+  next();
+});
+app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }));
 
 // ---------- Seguridad: el proxy nunca debe llegar a redes internas (SSRF) ----------
 const userError = msg => Object.assign(new Error(msg), { user: true });
