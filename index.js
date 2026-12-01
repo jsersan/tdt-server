@@ -20,9 +20,16 @@ app.use(compression());
 app.set('trust proxy', 1); // detrás del proxy de Render/Arsys, para que el límite use la IP real
 
 // Orígenes del frontend autorizados, separados por comas: ALLOWED_ORIGINS=https://txemaserrano.com
-const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
+  .map(s => { try { return new URL(s).origin; } catch { return s; } }); // tolera barra final o ruta
+console.log('Orígenes permitidos:', ORIGINS.length ? ORIGINS.join(', ') : '(ninguno: ALLOWED_ORIGINS sin configurar)');
+const warned = new Set();
 app.use((req, res, next) => {
   const o = req.headers.origin;
+  if (o && !ORIGINS.includes(o) && !warned.has(o)) {
+    warned.add(o);
+    console.log(`Origin ${o} sin autorización (ALLOWED_ORIGINS: ${ORIGINS.join(', ') || 'vacía'})`);
+  }
   if (o && ORIGINS.length && !ORIGINS.includes(o)) return res.status(403).json({ error: 'Origen no permitido' });
   if (o && ORIGINS.includes(o)) { res.set('Access-Control-Allow-Origin', o); res.vary('Origin'); }
   next();
