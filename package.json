@@ -1,0 +1,7 @@
+{
+  "name": "tdt-world-server",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.js" },
+  "dependencies": { "compression": "^1.7.5", "express": "^4.21.2" }
+}
