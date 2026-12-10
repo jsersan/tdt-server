@@ -25,13 +25,14 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()
 console.log('Orígenes permitidos:', ORIGINS.length ? ORIGINS.join(', ') : '(ninguno: ALLOWED_ORIGINS sin configurar)');
 const warned = new Set();
 app.use((req, res, next) => {
+  res.vary('Origin'); // siempre: las cachés (CDN/navegador) no deben mezclar respuestas de distintos orígenes
   const o = req.headers.origin;
   if (o && !ORIGINS.includes(o) && !warned.has(o)) {
     warned.add(o);
     console.log(`Origin ${o} sin autorización (ALLOWED_ORIGINS: ${ORIGINS.join(', ') || 'vacía'})`);
   }
   if (o && ORIGINS.length && !ORIGINS.includes(o)) return res.status(403).json({ error: 'Origen no permitido' });
-  if (o && ORIGINS.includes(o)) { res.set('Access-Control-Allow-Origin', o); res.vary('Origin'); }
+  if (o && ORIGINS.includes(o)) res.set('Access-Control-Allow-Origin', o);
   next();
 });
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }));
@@ -101,6 +102,9 @@ app.get('/api/iptv/:file', async (req, res) => {
       if (!hit) return res.status(502).json({ error: 'No se pudo descargar el dato' });
     }
   }
+  // Navegador: 5 min. CDN (Vercel): 1 h, y sirve la copia antigua hasta 24 h mientras se renueva en segundo plano.
+  // Solo en respuestas correctas: los errores 404/502 no llegan aquí y no se cachean.
+  res.set('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
   res.type('json').send(hit.body);
 });
 
